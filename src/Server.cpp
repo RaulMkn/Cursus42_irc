@@ -118,6 +118,15 @@ void	Server::updatePollEvents(std::size_t index)
 		_pollFds[index].events |= POLLOUT;
 }
 
+/* Antes de cada poll(): cualquier Client con salida pendiente pide POLLOUT,
+ * aunque esa salida la haya encolado OTRO cliente (broadcast, PRIVMSG...).
+ * El indice 0 es siempre el socket de escucha. */
+void	Server::refreshPollEvents(void)
+{
+	for (std::size_t i = 1; i < _pollFds.size(); ++i)
+		updatePollEvents(i);
+}
+
 /* ---------------------------------- bucle --------------------------------- */
 
 void	Server::run(void)
@@ -131,6 +140,8 @@ void	Server::run(void)
 
 	while (_running)
 	{
+		refreshPollEvents();
+
 		int	ready = poll(&_pollFds[0], _pollFds.size(), -1);
 
 		if (ready < 0)
@@ -141,10 +152,13 @@ void	Server::run(void)
 		}
 
 		/* Recorremos de atras hacia delante: disconnectClient puede borrar
-		 * la entrada actual y reordenar el vector. */
+		 * la entrada actual y reordenar el vector. Si handleWrite da de baja
+		 * al cliente i, otro fd puede ocupar su hueco: por eso se comprueba
+		 * que el fd sigue siendo el mismo antes de llamar a handleRead. */
 		for (std::size_t i = _pollFds.size(); i-- > 0; )
 		{
 			short	revents = _pollFds[i].revents;
+			int		fd = _pollFds[i].fd;
 
 			if (revents == 0)
 				continue ;
@@ -161,7 +175,8 @@ void	Server::run(void)
 			}
 			if (revents & POLLOUT)
 				handleWrite(i);
-			if (i < _pollFds.size() && (revents & POLLIN))
+			if (i < _pollFds.size() && _pollFds[i].fd == fd
+				&& (revents & POLLIN))
 				handleRead(i);
 		}
 	}
@@ -169,33 +184,32 @@ void	Server::run(void)
 
 /* --------------------------------- accept --------------------------------- */
 
+/* Un accept() por cada POLLIN del socket de escucha. Si quedan conexiones
+ * en cola, poll() vuelve a avisar en la siguiente vuelta (es level-triggered),
+ * asi que ningun accept() se hace sin que poll() lo haya autorizado. */
 void	Server::acceptNewClient(void)
 {
-	/* Un POLLIN en el socket de escucha puede traer varias conexiones. */
-	while (true)
+	struct sockaddr_in	addr;
+	socklen_t			len = sizeof(addr);
+	int					fd = accept(_listenFd,
+							reinterpret_cast<struct sockaddr *>(&addr), &len);
+
+	if (fd < 0)
+		return ;
+
+	std::string	host = inet_ntoa(addr.sin_addr);
+
+	try
 	{
-		struct sockaddr_in	addr;
-		socklen_t			len = sizeof(addr);
-		int					fd = accept(_listenFd,
-								reinterpret_cast<struct sockaddr *>(&addr), &len);
-
-		if (fd < 0)
-			break ;
-
-		std::string	host = inet_ntoa(addr.sin_addr);
-
-		try
-		{
-			setNonBlocking(fd);
-		}
-		catch (const std::exception &e)
-		{
-			close(fd);
-			continue ;
-		}
-		_clients[fd] = new Client(fd, host);
-		addPollFd(fd, POLLIN);
+		setNonBlocking(fd);
 	}
+	catch (const std::exception &e)
+	{
+		close(fd);
+		return ;
+	}
+	_clients[fd] = new Client(fd, host);
+	addPollFd(fd, POLLIN);
 }
 
 /* ---------------------------------- lectura ------------------------------- */
@@ -255,6 +269,10 @@ void	Server::handleWrite(std::size_t index)
 
 /* ----------------------------------- baja --------------------------------- */
 
+/* No se intenta ningun send() aqui: los cierres ordenados (QUIT, PASS mala,
+ * linea demasiado larga) llegan con la salida ya vaciada por handleWrite, y
+ * en los caminos de error (recv o send <= 0, POLLERR, POLLHUP) el cliente ya
+ * ha cerrado o perdido la conexion. Asi todo send() pasa por un POLLOUT. */
 void	Server::disconnectClient(std::size_t index, const std::string &reason)
 {
 	int		fd = _pollFds[index].fd;
@@ -264,13 +282,6 @@ void	Server::disconnectClient(std::size_t index, const std::string &reason)
 	{
 		if (!client->isMarkedForClose())
 			client->markForClose(reason);
-		/* Ultimo intento de vaciar el buffer para que llegue el mensaje
-		 * final; no bloqueamos si el socket no acepta mas. */
-		if (client->hasPendingOutput())
-		{
-			const std::string	&out = client->peekWriteBuffer();
-			send(fd, out.c_str(), out.size(), 0);
-		}
 		_handler->onClientDisconnect(*client);
 		delete client;
 		_clients.erase(fd);

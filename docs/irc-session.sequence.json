@@ -1,0 +1,305 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "ft_irc · Registro, JOIN y PRIVMSG",
+    "output": "irc-session.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      640
+    ],
+    "column_fit": "spread",
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "Llamada"
+        },
+        "emphasis": {
+          "label": "Comando del cliente"
+        },
+        "security": {
+          "label": "Comprobación"
+        },
+        "dashed": {
+          "label": "Encolado diferido"
+        },
+        "return": {
+          "label": "Respuesta"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "registro",
+        "label": "Registro",
+        "focus": [
+          "alice",
+          "server",
+          "client",
+          "handler"
+        ],
+        "note": "PASS, NICK y USER pasan por el buffer de entrada; el handler responde 001–004 con enqueue()."
+      },
+      {
+        "id": "join",
+        "label": "JOIN y canal nuevo",
+        "focus": [
+          "alice",
+          "server",
+          "handler",
+          "channel",
+          "client"
+        ],
+        "note": "El primer JOIN crea el Channel y hace operador a su creador."
+      },
+      {
+        "id": "privmsg",
+        "label": "PRIVMSG a un canal",
+        "focus": [
+          "bob",
+          "server",
+          "handler",
+          "channel",
+          "client",
+          "alice"
+        ],
+        "note": "broadcast() encola el mensaje para todos los miembros excepto el emisor."
+      }
+    ]
+  },
+  "participants": [
+    {
+      "id": "alice",
+      "type": "external",
+      "label": "alice",
+      "sublabel": "irssi"
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "Server",
+      "sublabel": "poll · recv · send"
+    },
+    {
+      "id": "client",
+      "type": "database",
+      "label": "Client",
+      "sublabel": "buffers por fd"
+    },
+    {
+      "id": "handler",
+      "type": "backend",
+      "label": "CommandHandler",
+      "sublabel": "parseo + reglas"
+    },
+    {
+      "id": "channel",
+      "type": "messagebus",
+      "label": "Channel #42",
+      "sublabel": "miembros + modos"
+    },
+    {
+      "id": "bob",
+      "type": "external",
+      "label": "bob",
+      "sublabel": "nc -C"
+    }
+  ],
+  "segments": [
+    {
+      "from": 155,
+      "to": 295,
+      "label": "1 · Registro"
+    },
+    {
+      "from": 308,
+      "to": 420,
+      "label": "2 · JOIN"
+    },
+    {
+      "from": 433,
+      "to": 547,
+      "label": "3 · PRIVMSG"
+    }
+  ],
+  "messages": [
+    {
+      "id": "reg-envio",
+      "from": "alice",
+      "to": "server",
+      "y": 165,
+      "label": "CAP LS · PASS · NICK · USER",
+      "variant": "emphasis"
+    },
+    {
+      "id": "reg-buffer",
+      "from": "server",
+      "to": "client",
+      "y": 195,
+      "label": "appendToReadBuffer()"
+    },
+    {
+      "id": "reg-execute",
+      "from": "client",
+      "to": "handler",
+      "y": 225,
+      "label": "extractLine() → execute() ×4"
+    },
+    {
+      "id": "reg-respuesta",
+      "from": "handler",
+      "to": "client",
+      "y": 255,
+      "label": "enqueue(001 … 004)",
+      "variant": "dashed"
+    },
+    {
+      "id": "reg-send",
+      "from": "server",
+      "to": "alice",
+      "y": 285,
+      "label": "send(): 001 RPL_WELCOME …",
+      "variant": "return"
+    },
+    {
+      "id": "join-envio",
+      "from": "alice",
+      "to": "server",
+      "y": 320,
+      "label": "JOIN #42",
+      "variant": "emphasis"
+    },
+    {
+      "id": "join-crea",
+      "from": "handler",
+      "to": "channel",
+      "y": 350,
+      "label": "new Channel · addOperator()"
+    },
+    {
+      "id": "join-difunde",
+      "from": "channel",
+      "to": "client",
+      "y": 380,
+      "label": "broadcast(JOIN #42)",
+      "variant": "dashed"
+    },
+    {
+      "id": "join-send",
+      "from": "server",
+      "to": "alice",
+      "y": 410,
+      "label": "JOIN · 331 · 353 @alice · 366",
+      "variant": "return"
+    },
+    {
+      "id": "msg-envio",
+      "from": "bob",
+      "to": "server",
+      "y": 445,
+      "label": "PRIVMSG #42 :hola",
+      "variant": "emphasis",
+      "note": "bob ya está registrado y en #42"
+    },
+    {
+      "id": "msg-miembro",
+      "from": "handler",
+      "to": "channel",
+      "y": 475,
+      "label": "isMember(bob) ✓",
+      "variant": "security"
+    },
+    {
+      "id": "msg-encola",
+      "from": "channel",
+      "to": "client",
+      "y": 505,
+      "label": "enqueue() a todos menos bob",
+      "variant": "dashed"
+    },
+    {
+      "id": "msg-send",
+      "from": "server",
+      "to": "alice",
+      "y": 535,
+      "label": ":bob!… PRIVMSG #42 :hola",
+      "variant": "return",
+      "note": "refreshPollEvents() ya activó POLLOUT en el fd de alice"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "server",
+      "from": 160,
+      "to": 291,
+      "type": "backend"
+    },
+    {
+      "participant": "client",
+      "from": 190,
+      "to": 261,
+      "type": "database"
+    },
+    {
+      "participant": "handler",
+      "from": 220,
+      "to": 261,
+      "type": "backend"
+    },
+    {
+      "participant": "server",
+      "from": 315,
+      "to": 416,
+      "type": "backend"
+    },
+    {
+      "participant": "handler",
+      "from": 330,
+      "to": 386,
+      "type": "backend"
+    },
+    {
+      "participant": "channel",
+      "from": 345,
+      "to": 386,
+      "type": "messagebus"
+    },
+    {
+      "participant": "server",
+      "from": 440,
+      "to": 541,
+      "type": "backend"
+    },
+    {
+      "participant": "handler",
+      "from": 455,
+      "to": 511,
+      "type": "backend"
+    },
+    {
+      "participant": "channel",
+      "from": 470,
+      "to": 511,
+      "type": "messagebus"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Quién escribe en el socket",
+      "items": [
+        "Solo Server llama a recv() y send(), siempre tras poll()",
+        "CommandHandler y Channel solo usan Client::enqueue()"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Formato de las líneas",
+      "items": [
+        "Numérica: :irc.42madrid 001 alice :Welcome…",
+        "Reenvío: :bob!bob@host PRIVMSG #42 :hola"
+      ]
+    }
+  ]
+}

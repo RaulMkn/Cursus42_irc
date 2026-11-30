@@ -1,0 +1,284 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "ft_irc · JOIN y modos de canal",
+    "output": "irc-join-modes.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "Petición"
+        },
+        "backend": {
+          "label": "Paso de cmdJoin()"
+        },
+        "security": {
+          "label": "Regla de modo / rechazo"
+        },
+        "messagebus": {
+          "label": "Alta y difusión"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "canal-existente",
+        "label": "Canal existente",
+        "focus": [
+          "join",
+          "existe",
+          "invite",
+          "key",
+          "limit",
+          "add"
+        ],
+        "note": "Las comprobaciones +i, +k y +l se hacen en ese orden antes de añadir al miembro."
+      },
+      {
+        "id": "canal-nuevo",
+        "label": "Canal nuevo",
+        "focus": [
+          "join",
+          "existe",
+          "crear",
+          "add"
+        ],
+        "note": "Si el canal no existe se crea y quien lo crea pasa a ser operador (@)."
+      },
+      {
+        "id": "rechazos",
+        "label": "Rechazos",
+        "focus": [
+          "invite",
+          "key",
+          "limit",
+          "e473",
+          "e475",
+          "e471"
+        ],
+        "note": "Cada modo activo tiene su numérico de error; el cliente no entra en el canal."
+      }
+    ],
+    "viewBox": [
+      1163,
+      652
+    ]
+  },
+  "lanes": [
+    {
+      "id": "peticion",
+      "label": "Petición"
+    },
+    {
+      "id": "alta",
+      "label": "Alta en el canal"
+    },
+    {
+      "id": "checks",
+      "label": "Comprobaciones"
+    },
+    {
+      "id": "rechazos",
+      "label": "Rechazos",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "join",
+    "existe",
+    "invite",
+    "key",
+    "limit",
+    "add"
+  ],
+  "nodes": [
+    {
+      "id": "join",
+      "lane": "peticion",
+      "col": 0,
+      "type": "external",
+      "label": "JOIN #c [clave]",
+      "sublabel": "cliente REGISTERED",
+      "width": 150
+    },
+    {
+      "id": "existe",
+      "lane": "checks",
+      "col": 1,
+      "type": "backend",
+      "label": "findChannel(#c)",
+      "sublabel": "¿existe el canal?",
+      "width": 150
+    },
+    {
+      "id": "invite",
+      "lane": "checks",
+      "col": 2,
+      "type": "security",
+      "label": "modo +i",
+      "sublabel": "¿isInvited()?",
+      "width": 130
+    },
+    {
+      "id": "key",
+      "lane": "checks",
+      "col": 3,
+      "type": "security",
+      "label": "modo +k",
+      "sublabel": "¿clave == _key?",
+      "width": 130
+    },
+    {
+      "id": "limit",
+      "lane": "checks",
+      "col": 4,
+      "type": "security",
+      "label": "modo +l",
+      "sublabel": "¿miembros < _limit?",
+      "width": 140
+    },
+    {
+      "id": "crear",
+      "lane": "alta",
+      "col": 2,
+      "type": "backend",
+      "label": "new Channel",
+      "sublabel": "creador → addOperator()",
+      "width": 170
+    },
+    {
+      "id": "add",
+      "lane": "alta",
+      "col": 5,
+      "type": "messagebus",
+      "label": "addMember()",
+      "sublabel": "JOIN · 331/332 · 353 · 366",
+      "width": 180
+    },
+    {
+      "id": "e473",
+      "lane": "rechazos",
+      "col": 2,
+      "type": "security",
+      "label": "473",
+      "sublabel": "ERR_INVITEONLYCHAN",
+      "width": 140
+    },
+    {
+      "id": "e475",
+      "lane": "rechazos",
+      "col": 3,
+      "type": "security",
+      "label": "475",
+      "sublabel": "ERR_BADCHANNELKEY",
+      "width": 140
+    },
+    {
+      "id": "e471",
+      "lane": "rechazos",
+      "col": 4,
+      "type": "security",
+      "label": "471",
+      "sublabel": "ERR_CHANNELISFULL",
+      "width": 140
+    }
+  ],
+  "edges": [
+    {
+      "id": "busca",
+      "from": "join",
+      "to": "existe",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "existe-si",
+      "from": "existe",
+      "to": "invite",
+      "label": "sí",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "existe-no",
+      "from": "existe",
+      "to": "crear",
+      "label": "no",
+      "role": "branch"
+    },
+    {
+      "id": "pasa-i",
+      "from": "invite",
+      "to": "key",
+      "label": "ok",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "pasa-k",
+      "from": "key",
+      "to": "limit",
+      "label": "ok",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "pasa-l",
+      "from": "limit",
+      "to": "add",
+      "label": "hay sitio",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "nuevo-alta",
+      "from": "crear",
+      "to": "add",
+      "label": "primer miembro",
+      "role": "branch"
+    },
+    {
+      "id": "falla-i",
+      "from": "invite",
+      "to": "e473",
+      "label": "sin invitación",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "falla-k",
+      "from": "key",
+      "to": "e475",
+      "label": "clave mala",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "falla-l",
+      "from": "limit",
+      "to": "e471",
+      "label": "lleno",
+      "variant": "security",
+      "role": "error"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Permisos de operador",
+      "items": [
+        "MODE y KICK exigen isOperator(); TOPIC solo con +t; INVITE solo con +i",
+        "Sin permiso → 482 ERR_CHANOPRIVSNEEDED"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Dónde vive cada modo",
+      "items": [
+        "+i y +t son bool; +k guarda _key; +l guarda _limit",
+        "+o mete o saca el Client* de _operators"
+      ]
+    }
+  ]
+}

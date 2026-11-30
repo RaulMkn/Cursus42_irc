@@ -1,0 +1,345 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ft_irc · Clases y memoria",
+    "output": "irc-ownership.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1180,
+      700
+    ],
+    "legend": {
+      "entries": {
+        "external": {
+          "label": "Externo"
+        },
+        "backend": {
+          "label": "Clase C++"
+        },
+        "security": {
+          "label": "Interfaz abstracta"
+        },
+        "database": {
+          "label": "Contenedor STL"
+        },
+        "messagebus": {
+          "label": "Canal IRC"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "camino-linea",
+        "label": "Camino de una línea",
+        "focus": [
+          "clientes",
+          "server",
+          "ihandler",
+          "handler"
+        ],
+        "note": "La red entrega cada línea completa al protocolo a través de una interfaz abstracta."
+      },
+      {
+        "id": "propiedad",
+        "label": "Quién hace delete",
+        "focus": [
+          "server",
+          "pollfds",
+          "clientmap",
+          "handler",
+          "chanmap",
+          "channel"
+        ],
+        "note": "Solo hay dos dueños con new/delete; Channel solo toma prestados los Client*."
+      },
+      {
+        "id": "interfaces",
+        "label": "Las dos interfaces",
+        "focus": [
+          "server",
+          "ihandler",
+          "ictx",
+          "handler"
+        ],
+        "note": "Cada mitad conoce a la otra únicamente por una clase con métodos virtual = 0."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "mainfn",
+      "type": "backend",
+      "label": "main()",
+      "sublabel": "argv · señales · try/catch",
+      "pos": [
+        520,
+        40
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "tag": "objetos en la pila"
+    },
+    {
+      "id": "clientes",
+      "type": "external",
+      "label": "Clientes IRC",
+      "sublabel": "irssi · nc",
+      "pos": [
+        40,
+        40
+      ],
+      "size": [
+        150,
+        72
+      ]
+    },
+    {
+      "id": "server",
+      "type": "backend",
+      "label": "Server",
+      "sublabel": "único poll() · accept · recv/send",
+      "pos": [
+        140,
+        300
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "tag": "Parte 1"
+    },
+    {
+      "id": "ihandler",
+      "type": "security",
+      "label": "ICommandHandler",
+      "sublabel": "execute · onClientDisconnect",
+      "pos": [
+        520,
+        200
+      ],
+      "size": [
+        220,
+        72
+      ]
+    },
+    {
+      "id": "ictx",
+      "type": "security",
+      "label": "IServerContext",
+      "sublabel": "findClientByNick · getPassword",
+      "pos": [
+        520,
+        410
+      ],
+      "size": [
+        220,
+        72
+      ]
+    },
+    {
+      "id": "handler",
+      "type": "backend",
+      "label": "CommandHandler",
+      "sublabel": "tokenize · execute · cmdX()",
+      "pos": [
+        900,
+        300
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "tag": "Parte 2"
+    },
+    {
+      "id": "pollfds",
+      "type": "database",
+      "label": "vector<pollfd>",
+      "sublabel": "escucha + 1 por cliente",
+      "pos": [
+        40,
+        560
+      ],
+      "size": [
+        190,
+        72
+      ]
+    },
+    {
+      "id": "clientmap",
+      "type": "database",
+      "label": "map<int, Client*>",
+      "sublabel": "fd → Client en el heap",
+      "pos": [
+        270,
+        560
+      ],
+      "size": [
+        210,
+        72
+      ]
+    },
+    {
+      "id": "channel",
+      "type": "messagebus",
+      "label": "Channel",
+      "sublabel": "set<Client*> miembros · ops",
+      "pos": [
+        630,
+        560
+      ],
+      "size": [
+        185,
+        72
+      ]
+    },
+    {
+      "id": "chanmap",
+      "type": "database",
+      "label": "map<string, Channel*>",
+      "sublabel": "nombre → Channel en el heap",
+      "pos": [
+        900,
+        560
+      ],
+      "size": [
+        220,
+        72
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "Interfaces puras (virtual = 0)",
+      "wraps": [
+        "ihandler",
+        "ictx"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "tcp",
+      "from": "clientes",
+      "to": "server",
+      "label": "TCP :puerto",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "crea-server",
+      "from": "mainfn",
+      "to": "server",
+      "label": "crea en la pila",
+      "fromSide": "left",
+      "toSide": "top"
+    },
+    {
+      "id": "crea-handler",
+      "from": "mainfn",
+      "to": "handler",
+      "label": "crea handler(server)",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "llama-execute",
+      "from": "server",
+      "to": "ihandler",
+      "label": "execute(client, line)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "despacho-virtual",
+      "from": "ihandler",
+      "to": "handler",
+      "label": "llamada virtual",
+      "variant": "emphasis"
+    },
+    {
+      "id": "consulta-nick",
+      "from": "handler",
+      "to": "ictx",
+      "label": "findClientByNick()",
+      "variant": "dashed"
+    },
+    {
+      "id": "implementa-server",
+      "from": "ictx",
+      "to": "server",
+      "label": "llamada virtual",
+      "variant": "dashed"
+    },
+    {
+      "id": "posee-pollfds",
+      "from": "server",
+      "to": "pollfds",
+      "label": "posee",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "posee-clientes",
+      "from": "server",
+      "to": "clientmap",
+      "label": "new / delete",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "posee-canales",
+      "from": "handler",
+      "to": "chanmap",
+      "label": "new / delete",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        1010,
+        386
+      ]
+    },
+    {
+      "id": "contiene-canal",
+      "from": "chanmap",
+      "to": "channel",
+      "label": "Channel*"
+    },
+    {
+      "id": "prestados",
+      "from": "channel",
+      "to": "clientmap",
+      "label": "Client* prestados",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Quién libera cada objeto",
+      "items": [
+        "Server: new Client en accept() · delete en la baja",
+        "CommandHandler: new Channel en el 1er JOIN · delete al vaciarse"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Polimorfismo en C++98",
+      "items": [
+        "Interfaz = clase con métodos virtual … = 0",
+        "Destructor virtual en cada interfaz"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Destrucción en main()",
+      "items": [
+        "handler muere antes que server (orden inverso)",
+        "Channel nunca hace delete de un Client*"
+      ]
+    }
+  ]
+}

@@ -87,6 +87,29 @@ Extended technical documentation (which layer writes each `Client` field, the
 disconnection order and leak prevention) lives in
 [`docs/client-contract.md`](docs/client-contract.md).
 
+## Documentation
+
+- [`docs/ft_irc-guia-tecnica.md`](docs/ft_irc-guia-tecnica.md) (Spanish): the
+  full request flow, architecture decisions, the C++98 used in the code, a
+  requirement-by-requirement checklist against the subject and the findings of
+  a code review with tested patches.
+- [`docs/client-contract.md`](docs/client-contract.md): the contract between
+  the network layer and the protocol layer.
+- [`docs/evaluation-guide.md`](docs/evaluation-guide.md): how to defend and
+  test the project during the peer evaluation.
+
+Interactive diagrams (built with Archify, sources next to each file in `docs/`):
+
+| Diagram | What it shows |
+|---|---|
+| [Client contract](https://RaulMkn.github.io/Cursus42_irc/docs/irc-client-contract.html) | Which layer writes each part of `Client` and how data moves between them |
+| [Classes and memory ownership](https://RaulMkn.github.io/Cursus42_irc/docs/irc-ownership.html) | Interfaces, inheritance and who owns each `new`/`delete` |
+| [One iteration of the poll() loop](https://RaulMkn.github.io/Cursus42_irc/docs/irc-poll-loop.html) | Accept, read, write and disconnect branches |
+| [From TCP bytes to IRC command and back](https://RaulMkn.github.io/Cursus42_irc/docs/irc-data-path.html) | Fragmented input, read buffer, parsing, broadcast and write buffer |
+| [Registration, JOIN and PRIVMSG](https://RaulMkn.github.io/Cursus42_irc/docs/irc-session.html) | Sequence of calls during a real session |
+| [Connection lifecycle](https://RaulMkn.github.io/Cursus42_irc/docs/irc-client-lifecycle.html) | `HANDSHAKE` → `PASS_OK` → `REGISTERED` → orderly or abrupt close |
+| [JOIN checks and channel modes](https://RaulMkn.github.io/Cursus42_irc/docs/irc-join-modes.html) | Order of the `+i`, `+k` and `+l` checks and their error replies |
+
 ## Resources
 
 Classic references on the protocol and the network programming used:
@@ -109,9 +132,19 @@ of the result:
 - **Documentation**: draft of `docs/client-contract.md` and generation of the
   interactive architecture diagram under `docs/`.
 - **This README**: initial structure and wording.
+- **Technical guide and diagrams**: `docs/ft_irc-guia-tecnica.md`, the Archify
+  diagrams under `docs/` (JSON sources, interactive HTML and the static
+  previews in `docs/img/`).
+- **Code review and fixes**: an AI review found the issues listed in section 13
+  of the guide. Six of them were fixed with AI-written changes in
+  `src/Server.cpp`, `inc/Server.hpp` and `src/CommandHandler.cpp`
+  (`refreshPollEvents()`, the `:` prefix on relayed messages, no `send()`
+  outside `POLLOUT`, one `accept()` per `POLLIN`, invitation cleanup on
+  disconnect and an fd check after `handleWrite()`), then tested with socket
+  scripts, `leaks` and ASan/UBSan.
 
-The IRC protocol logic and the network layer (`poll()`, sockets) are
-implemented and validated manually by the authors.
+The IRC protocol logic and the network layer (`poll()`, sockets) were
+implemented manually by the authors; the fixes above are the AI-assisted part.
 
 ## Structure
 
@@ -119,6 +152,7 @@ implemented and validated manually by the authors.
 .
 ├── inc/                    # headers, including the shared contract
 ├── src/                    # implementation
-├── docs/                   # technical documentation and interactive diagram
+├── docs/                   # technical guide, interactive diagrams and their sources
+│   └── img/                # static previews of the diagrams
 └── Makefile
 ```

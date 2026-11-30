@@ -71,8 +71,9 @@ tabla antes de usarlo.
    menos de lo pedido, por eso el consumo es parcial y no un `clear()`.
 5. **Baja.** `recv() == 0`, error de socket o `isMarkedForClose()`. Orden
    obligatorio:
-   1. si está marcado, intentar vaciar `_writeBuffer` (para que el `ERROR :...`
-      final llegue),
+   1. si está marcado, esperar a que `handleWrite()` vacíe `_writeBuffer` con
+      `POLLOUT` (para que el mensaje final llegue); en una baja por error no se
+      intenta escribir, porque todo `send()` debe pasar por `poll()`,
    2. `handler.onClientDisconnect(client)`,
    3. borrar la entrada del mapa y del array de `pollfd`,
    4. `close(fd)`,
@@ -160,7 +161,7 @@ void    CommandHandler::cmdJoin(Client &client, const std::vector<std::string> &
         return (client.enqueue(numeric(client, 461, "JOIN :Not enough parameters")));
     // ... alta en el canal ...
     client.addChannel(name);
-    channel->broadcast(client.prefix() + " JOIN " + name);
+    channel->broadcast(":" + client.prefix() + " JOIN :" + name);
 }
 ```
 

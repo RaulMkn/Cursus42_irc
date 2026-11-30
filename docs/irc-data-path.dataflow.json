@@ -1,0 +1,285 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "ft_irc · De bytes a comando y vuelta",
+    "output": "irc-data-path.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      640
+    ],
+    "legend": {
+      "entries": {
+        "emphasis": {
+          "label": "Camino principal"
+        },
+        "security": {
+          "label": "Corte de seguridad"
+        },
+        "dashed": {
+          "label": "Espera a POLLOUT"
+        },
+        "database": {
+          "label": "Buffer en Client"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "entrada",
+        "label": "Entrada fragmentada",
+        "focus": [
+          "alice",
+          "recv",
+          "rbuf",
+          "extract",
+          "tokenize"
+        ],
+        "note": "Los trozos se acumulan en _readBuffer hasta que aparece un \\n; solo entonces hay comando."
+      },
+      {
+        "id": "salida",
+        "label": "Salida hacia bob",
+        "focus": [
+          "cmd",
+          "bcast",
+          "wbuf",
+          "send",
+          "bob"
+        ],
+        "note": "El protocolo solo encola; send() ocurre en una vuelta posterior de poll() con POLLOUT."
+      },
+      {
+        "id": "limite",
+        "label": "Límite de 512 bytes",
+        "focus": [
+          "rbuf",
+          "toolong"
+        ],
+        "note": "Una línea que supera 512 bytes sin \\n vacía el buffer y marca al cliente para cierre."
+      }
+    ]
+  },
+  "stages": [
+    {
+      "label": "Sockets TCP"
+    },
+    {
+      "label": "Server · Parte 1"
+    },
+    {
+      "label": "Client · buffers"
+    },
+    {
+      "label": "Parseo"
+    },
+    {
+      "label": "CommandHandler · Parte 2"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "alice",
+      "type": "external",
+      "label": "socket de alice",
+      "sublabel": "PRI · VMSG #c · :hola",
+      "stage": 0,
+      "row": 0,
+      "width": 150,
+      "tag": "llega en 3 trozos"
+    },
+    {
+      "id": "recv",
+      "type": "backend",
+      "label": "recv(buf, 1024)",
+      "sublabel": "solo tras POLLIN",
+      "stage": 1,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "rbuf",
+      "type": "database",
+      "label": "_readBuffer",
+      "sublabel": "acumula hasta ver \\n",
+      "stage": 2,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "toolong",
+      "type": "security",
+      "label": "markForClose()",
+      "sublabel": "línea > 512 bytes",
+      "stage": 2,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "extract",
+      "type": "backend",
+      "label": "extractLine()",
+      "sublabel": "corta en \\n · quita \\r",
+      "stage": 3,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "tokenize",
+      "type": "backend",
+      "label": "tokenize()",
+      "sublabel": "COMANDO + params",
+      "stage": 4,
+      "row": 0,
+      "width": 150
+    },
+    {
+      "id": "cmd",
+      "type": "backend",
+      "label": "cmdPrivmsg()",
+      "sublabel": "¿#c existe? ¿miembro?",
+      "stage": 4,
+      "row": 1,
+      "width": 150
+    },
+    {
+      "id": "bcast",
+      "type": "messagebus",
+      "label": "broadcast()",
+      "sublabel": "todos menos alice",
+      "stage": 4,
+      "row": 2,
+      "width": 150
+    },
+    {
+      "id": "wbuf",
+      "type": "database",
+      "label": "_writeBuffer",
+      "sublabel": "cola de bob",
+      "stage": 2,
+      "row": 2,
+      "width": 150
+    },
+    {
+      "id": "send",
+      "type": "backend",
+      "label": "send(buf, n)",
+      "sublabel": "solo tras POLLOUT",
+      "stage": 1,
+      "row": 2,
+      "width": 150
+    },
+    {
+      "id": "bob",
+      "type": "external",
+      "label": "socket de bob",
+      "sublabel": "recibe la línea",
+      "stage": 0,
+      "row": 2,
+      "width": 150
+    }
+  ],
+  "flows": [
+    {
+      "id": "bytes",
+      "from": "alice",
+      "to": "recv",
+      "label": "bytes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "append",
+      "from": "recv",
+      "to": "rbuf",
+      "label": "append()",
+      "variant": "emphasis"
+    },
+    {
+      "id": "linea",
+      "from": "rbuf",
+      "to": "extract",
+      "label": "hay \\n",
+      "variant": "emphasis"
+    },
+    {
+      "id": "demasiado",
+      "from": "rbuf",
+      "to": "toolong",
+      "label": "sin \\n",
+      "variant": "security",
+      "labelAt": [
+        530,
+        200
+      ]
+    },
+    {
+      "id": "comando",
+      "from": "extract",
+      "to": "tokenize",
+      "label": "sin CRLF",
+      "variant": "emphasis"
+    },
+    {
+      "id": "params",
+      "from": "tokenize",
+      "to": "cmd",
+      "label": "[#c, hola]",
+      "variant": "emphasis",
+      "labelAt": [
+        960,
+        200
+      ]
+    },
+    {
+      "id": "difunde",
+      "from": "cmd",
+      "to": "bcast",
+      "label": "PRIVMSG #c",
+      "variant": "emphasis",
+      "labelAt": [
+        960,
+        314
+      ]
+    },
+    {
+      "id": "encola",
+      "from": "bcast",
+      "to": "wbuf",
+      "label": "enqueue() + \\r\\n",
+      "variant": "emphasis"
+    },
+    {
+      "id": "pendiente",
+      "from": "wbuf",
+      "to": "send",
+      "label": "POLLOUT",
+      "variant": "dashed"
+    },
+    {
+      "id": "entrega",
+      "from": "send",
+      "to": "bob",
+      "label": "n bytes",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Por qué hay buffers",
+      "items": [
+        "TCP es un flujo: un recv() puede traer medio comando o varios",
+        "extractLine() devuelve solo líneas completas y no vacías"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Escritura diferida",
+      "items": [
+        "enqueue() nunca llama a send()",
+        "consumeWriteBuffer(n) borra solo lo que send() aceptó"
+      ]
+    }
+  ]
+}

@@ -63,6 +63,7 @@ class Server : public IServerContext
 		/* ---- gestion de fds/clientes ---- */
 		void	addPollFd(int fd, short events);
 		void	updatePollEvents(std::size_t index);
+		void	refreshPollEvents(void);
 		void	disconnectClient(std::size_t index, const std::string &reason);
 		void	dispatchLines(Client &client);
 

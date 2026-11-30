@@ -1,0 +1,260 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "ft_irc · Una vuelta de poll()",
+    "output": "irc-poll-loop.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "Paso del bucle"
+        },
+        "cloud": {
+          "label": "Socket de escucha"
+        },
+        "messagebus": {
+          "label": "Entrega al protocolo"
+        },
+        "security": {
+          "label": "Baja del cliente"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "camino-lectura",
+        "label": "Camino de lectura",
+        "focus": [
+          "poll",
+          "recorre",
+          "read",
+          "dispatch",
+          "update"
+        ],
+        "note": "Un POLLIN lleva los bytes al buffer, se ejecutan las líneas completas y antes de poll() se pide POLLOUT a quien tenga salida."
+      },
+      {
+        "id": "nuevas-conexiones",
+        "label": "Nuevas conexiones",
+        "focus": [
+          "poll",
+          "recorre",
+          "accept"
+        ],
+        "note": "Un accept() por cada POLLIN del socket de escucha; el cliente nuevo entra al final del vector."
+      },
+      {
+        "id": "bajas",
+        "label": "Bajas",
+        "focus": [
+          "recorre",
+          "write",
+          "read",
+          "disconnect"
+        ],
+        "note": "Error de socket, recv o send sin bytes o cierre pedido terminan en disconnectClient()."
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "bucle",
+      "label": "Server::run()"
+    },
+    {
+      "id": "escucha",
+      "label": "Socket de escucha"
+    },
+    {
+      "id": "io",
+      "label": "fd de un cliente"
+    },
+    {
+      "id": "baja",
+      "label": "Baja ordenada",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "poll",
+    "recorre",
+    "read",
+    "dispatch",
+    "update"
+  ],
+  "nodes": [
+    {
+      "id": "poll",
+      "lane": "bucle",
+      "col": 0,
+      "type": "backend",
+      "label": "poll(fds, n, -1)",
+      "sublabel": "espera eventos",
+      "width": 150
+    },
+    {
+      "id": "recorre",
+      "lane": "bucle",
+      "col": 1,
+      "type": "backend",
+      "label": "for i = n-1 … 0",
+      "sublabel": "de atrás hacia delante",
+      "width": 160
+    },
+    {
+      "id": "update",
+      "lane": "bucle",
+      "col": 5,
+      "type": "backend",
+      "label": "refreshPollEvents()",
+      "sublabel": "POLLOUT a quien tenga salida",
+      "width": 170
+    },
+    {
+      "id": "accept",
+      "lane": "escucha",
+      "col": 2,
+      "type": "cloud",
+      "label": "acceptNewClient()",
+      "sublabel": "un accept() · O_NONBLOCK · new Client",
+      "width": 200
+    },
+    {
+      "id": "write",
+      "lane": "io",
+      "col": 2,
+      "type": "backend",
+      "label": "handleWrite(i)",
+      "sublabel": "send() + consumeWriteBuffer()",
+      "width": 190
+    },
+    {
+      "id": "read",
+      "lane": "io",
+      "col": 3,
+      "type": "backend",
+      "label": "handleRead(i)",
+      "sublabel": "recv() + appendToReadBuffer()",
+      "width": 190
+    },
+    {
+      "id": "dispatch",
+      "lane": "io",
+      "col": 4,
+      "type": "messagebus",
+      "label": "dispatchLines()",
+      "sublabel": "extractLine() → execute()",
+      "width": 180
+    },
+    {
+      "id": "disconnect",
+      "lane": "baja",
+      "col": 4,
+      "type": "security",
+      "label": "disconnectClient(i)",
+      "sublabel": "onClientDisconnect · delete · close",
+      "width": 210
+    }
+  ],
+  "edges": [
+    {
+      "id": "hay-eventos",
+      "from": "poll",
+      "to": "recorre",
+      "label": "ready > 0",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "es-escucha",
+      "from": "recorre",
+      "to": "accept",
+      "label": "fd == _listenFd",
+      "role": "branch"
+    },
+    {
+      "id": "evento-pollout",
+      "from": "recorre",
+      "to": "write",
+      "label": "POLLOUT",
+      "role": "branch"
+    },
+    {
+      "id": "evento-pollin",
+      "from": "recorre",
+      "to": "read",
+      "label": "POLLIN",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "evento-error",
+      "from": "recorre",
+      "to": "disconnect",
+      "label": "POLLERR · POLLHUP",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "lineas",
+      "from": "read",
+      "to": "dispatch",
+      "label": "hay \\n",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "recalcula",
+      "from": "dispatch",
+      "to": "update",
+      "label": "respuestas encoladas",
+      "variant": "emphasis",
+      "role": "main"
+    },
+    {
+      "id": "recv-cero",
+      "from": "read",
+      "to": "disconnect",
+      "label": "recv ≤ 0",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "send-cero",
+      "from": "write",
+      "to": "disconnect",
+      "label": "send ≤ 0 o cierre pedido",
+      "variant": "security",
+      "role": "error"
+    },
+    {
+      "id": "otra-vuelta",
+      "from": "update",
+      "to": "poll",
+      "label": "siguiente vuelta",
+      "variant": "dashed",
+      "role": "return",
+      "fromSide": "top",
+      "toSide": "top"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Reglas del subject",
+      "items": [
+        "Un único poll() vigila escucha, lecturas y escrituras",
+        "accept, recv y send solo tras su evento; sin mirar errno"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Detalles de C++",
+      "items": [
+        "Recorrer hacia atrás hace seguro vector::erase(begin() + i)",
+        "EINTR tras poll() → continue; Ctrl+C pone _running a false"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "ft_irc · Vida de una conexión",
+    "output": "irc-client-lifecycle.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1080,
+      640
+    ],
+    "legend": {
+      "entries": {
+        "start": {
+          "label": "Inicio"
+        },
+        "active": {
+          "label": "Estado activo"
+        },
+        "waiting": {
+          "label": "Esperando vaciado"
+        },
+        "success": {
+          "label": "Fin limpio"
+        },
+        "failure": {
+          "label": "Error de red"
+        }
+      }
+    },
+    "views": [
+      {
+        "id": "registro",
+        "label": "Registro",
+        "focus": [
+          "handshake",
+          "passok",
+          "registered"
+        ],
+        "note": "PASS correcta y después NICK y USER en cualquier orden: al tener ambos llegan 001–004."
+      },
+      {
+        "id": "cierre",
+        "label": "Cierre ordenado",
+        "focus": [
+          "handshake",
+          "registered",
+          "closing",
+          "freed"
+        ],
+        "note": "QUIT, PASS mala o línea > 512 marcan el cliente; se libera cuando su salida queda vacía."
+      },
+      {
+        "id": "corte",
+        "label": "Corte abrupto",
+        "focus": [
+          "registered",
+          "abrupt",
+          "freed"
+        ],
+        "note": "Si la red falla no hay nada que vaciar: se avisa a los canales y se libera en la misma vuelta."
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "label": "Client::State"
+    },
+    {
+      "id": "salidas",
+      "label": "Errores de red"
+    },
+    {
+      "id": "terminal",
+      "label": "Fin del objeto"
+    }
+  ],
+  "states": [
+    {
+      "id": "handshake",
+      "type": "start",
+      "label": "HANDSHAKE",
+      "sublabel": "tras accept()",
+      "lane": "main",
+      "col": 0,
+      "step": "01",
+      "tag": "solo PASS…QUIT"
+    },
+    {
+      "id": "passok",
+      "type": "active",
+      "label": "PASS_OK",
+      "sublabel": "tras PASS correcta",
+      "lane": "main",
+      "col": 1,
+      "step": "02",
+      "tag": "faltan NICK/USER"
+    },
+    {
+      "id": "registered",
+      "type": "active",
+      "label": "REGISTERED",
+      "sublabel": "tras NICK + USER",
+      "lane": "main",
+      "col": 2,
+      "step": "03",
+      "tag": "001–004"
+    },
+    {
+      "id": "closing",
+      "type": "waiting",
+      "label": "Cierre pendiente",
+      "sublabel": "QUIT → markForClose()",
+      "lane": "main",
+      "col": 3,
+      "step": "04",
+      "tag": "vacía la salida"
+    },
+    {
+      "id": "freed",
+      "type": "success",
+      "label": "Liberado",
+      "sublabel": "delete + close(fd)",
+      "lane": "terminal",
+      "col": 1,
+      "tag": "sin leaks"
+    },
+    {
+      "id": "abrupt",
+      "type": "failure",
+      "label": "Corte abrupto",
+      "sublabel": "recv ≤ 0 · POLLHUP",
+      "lane": "salidas",
+      "col": 0,
+      "tag": "nada que vaciar"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "pass-ok",
+      "from": "handshake",
+      "to": "passok",
+      "variant": "emphasis"
+    },
+    {
+      "id": "nick-user",
+      "from": "passok",
+      "to": "registered",
+      "variant": "emphasis"
+    },
+    {
+      "id": "quit",
+      "from": "registered",
+      "to": "closing",
+      "variant": "default"
+    },
+    {
+      "id": "pass-mala",
+      "from": "handshake",
+      "to": "closing",
+      "label": "PASS mala o línea > 512",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "top",
+      "route": "top-channel",
+      "channelY": 82
+    },
+    {
+      "id": "vaciado",
+      "from": "closing",
+      "to": "freed",
+      "variant": "emphasis",
+      "label": "salida vacía",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelAt": [
+        556,
+        202
+      ]
+    },
+    {
+      "id": "corte",
+      "from": "registered",
+      "to": "abrupt",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight"
+    },
+    {
+      "id": "baja-inmediata",
+      "from": "abrupt",
+      "to": "freed",
+      "label": "baja inmediata",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "left"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Registro",
+      "items": [
+        "Antes de REGISTERED solo valen PASS, NICK, USER, CAP, PING y QUIT",
+        "Otro comando → 451; un NICK en uso (433) no cambia el estado"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Baja",
+      "items": [
+        "markForClose() espera a que send() vacíe la salida",
+        "onClientDisconnect() lo saca de canales e invitaciones antes del delete"
+      ]
+    }
+  ]
+}

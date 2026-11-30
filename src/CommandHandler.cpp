@@ -230,7 +230,7 @@ void	CommandHandler::cmdNick(Client &client, const std::vector<std::string> &par
 
 	if (client.isRegistered())
 	{
-		std::string	announcement = client.prefix() + " NICK :" + nick;
+		std::string	announcement = ":" + client.prefix() + " NICK :" + nick;
 		const std::set<std::string>	&channels = client.getChannels();
 		std::set<std::string>::const_iterator	it;
 
@@ -319,7 +319,7 @@ void	CommandHandler::cmdJoin(Client &client, const std::vector<std::string> &par
 
 	bool		isNew = (existing == 0);
 	Channel		*channel = getOrCreateChannel(name);
-	std::string	announcement = client.prefix() + " JOIN :" + name;
+	std::string	announcement = ":" + client.prefix() + " JOIN :" + name;
 
 	channel->addMember(&client);
 	client.addChannel(name);
@@ -365,7 +365,7 @@ void	CommandHandler::cmdPart(Client &client, const std::vector<std::string> &par
 			params[0] + " :You're not on that channel")));
 
 	std::string	reason = params.size() > 1 ? params[1] : client.getNick();
-	std::string	announcement = client.prefix() + " PART " + params[0] + " :" + reason;
+	std::string	announcement = ":" + client.prefix() + " PART " + params[0] + " :" + reason;
 
 	removeClientFromChannel(client, *channel, announcement);
 }
@@ -380,7 +380,7 @@ void	CommandHandler::cmdPrivmsg(Client &client, const std::vector<std::string> &
 
 	const std::string	&target = params[0];
 	const std::string	&text = params[1];
-	std::string			line = client.prefix() + " PRIVMSG " + target + " :" + text;
+	std::string			line = ":" + client.prefix() + " PRIVMSG " + target + " :" + text;
 
 	if (target[0] == '#')
 	{
@@ -410,7 +410,7 @@ void	CommandHandler::cmdNotice(Client &client, const std::vector<std::string> &p
 
 	const std::string	&target = params[0];
 	const std::string	&text = params[1];
-	std::string			line = client.prefix() + " NOTICE " + target + " :" + text;
+	std::string			line = ":" + client.prefix() + " NOTICE " + target + " :" + text;
 
 	if (target[0] == '#')
 	{
@@ -458,7 +458,7 @@ void	CommandHandler::cmdTopic(Client &client, const std::vector<std::string> &pa
 			params[0] + " :You're not channel operator")));
 
 	channel->setTopic(params[1]);
-	channel->broadcast(client.prefix() + " TOPIC " + params[0] + " :" + params[1]);
+	channel->broadcast(":" + client.prefix() + " TOPIC " + params[0] + " :" + params[1]);
 }
 
 void	CommandHandler::cmdKick(Client &client, const std::vector<std::string> &params)
@@ -486,7 +486,7 @@ void	CommandHandler::cmdKick(Client &client, const std::vector<std::string> &par
 			params[1] + " " + params[0] + " :They aren't on that channel")));
 
 	std::string	reason = params.size() > 2 ? params[2] : client.getNick();
-	std::string	announcement = client.prefix() + " KICK " + params[0] + " "
+	std::string	announcement = ":" + client.prefix() + " KICK " + params[0] + " "
 		+ params[1] + " :" + reason;
 
 	removeClientFromChannel(*target, *channel, announcement);
@@ -521,7 +521,7 @@ void	CommandHandler::cmdInvite(Client &client, const std::vector<std::string> &p
 
 	channel->invite(target);
 	client.enqueue(numericReply(RPL_INVITING, client, params[0] + " " + params[1]));
-	target->enqueue(client.prefix() + " INVITE " + params[0] + " :" + params[1]);
+	target->enqueue(":" + client.prefix() + " INVITE " + params[0] + " :" + params[1]);
 }
 
 void	CommandHandler::cmdMode(Client &client, const std::vector<std::string> &params)
@@ -621,19 +621,27 @@ void	CommandHandler::cmdMode(Client &client, const std::vector<std::string> &par
 	}
 
 	if (!appliedFlags.empty())
-		channel->broadcast(client.prefix() + " MODE " + params[0] + " "
+		channel->broadcast(":" + client.prefix() + " MODE " + params[0] + " "
 			+ appliedFlags + appliedArgs);
 }
 
 /* ---------------------------------- disconnect --------------------------------- */
 
+/* La red llama aqui ANTES del delete. Primero se borran las invitaciones
+ * pendientes: guardan Client* y un Client nuevo creado en la misma direccion
+ * las heredaria. Despues se saca al cliente de sus canales avisando QUIT,
+ * recorriendo una copia de los nombres porque removeClientFromChannel()
+ * modifica el set original. */
 void	CommandHandler::onClientDisconnect(Client &client)
 {
-	std::set<std::string>					channels = client.getChannels();
-	std::set<std::string>::const_iterator	it;
-	std::string								announcement = client.prefix()
+	std::set<std::string>						channels = client.getChannels();
+	std::set<std::string>::const_iterator		it;
+	std::map<std::string, Channel *>::iterator	ch;
+	std::string									announcement = ":" + client.prefix()
 		+ " QUIT :" + client.getQuitReason();
 
+	for (ch = _channels.begin(); ch != _channels.end(); ++ch)
+		ch->second->clearInvite(&client);
 	for (it = channels.begin(); it != channels.end(); ++it)
 	{
 		Channel	*channel = findChannel(*it);
